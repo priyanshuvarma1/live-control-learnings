@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LiveControl Learnings — Port Serving &amp; Linux Setup</title>
+<meta name="description" content="Interactive explanations of the LiveControl microscope app: how the live view is served on localhost:8082, and how the Linux build, Docker image and Debian package work.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔬</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="brand">
+    <span class="brand-icon">🔬</span>
+    <div>
+      <h1>LiveControl Learnings</h1>
+      <p>How the microscope live view is served &amp; how Linux packaging works</p>
+    </div>
+  </div>
+  <nav class="module-tabs" role="tablist">
+    <button class="tab-btn active" data-module="port" role="tab">🌐 Module 1 · Port Serving</button>
+    <button class="tab-btn" data-module="linux" role="tab">🐧 Module 2 · Linux Setup</button>
+  </nav>
+  <a class="gh-link" href="https://github.com/priyanshuvarma1/live-control-learnings" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.66.41.36.78 1.06.78 2.14v3.17c0 .3.21.67.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    repo
+  </a>
+</header>
+
+<div class="layout">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-group" data-for="port">
+      <h3>Module 1 · Port Serving</h3>
+      <a href="#p-anatomy"><span class="n">1.1</span> What localhost:8082 means</a>
+      <a href="#p-chain"><span class="n">1.2</span> The 3-step serving chain</a>
+      <a href="#p-flow"><span class="n">1.3</span> Request flow simulator</a>
+      <a href="#p-login"><span class="n">1.4</span> Login → live view sequence</a>
+      <a href="#p-video"><span class="n">1.5</span> The video pipeline</a>
+    </div>
+    <div class="sidebar-group" data-for="linux">
+      <h3>Module 2 · Linux Setup</h3>
+      <a href="#l-why"><span class="n">2.1</span> Why “miniopencv”?</a>
+      <a href="#l-flags"><span class="n">2.2</span> cmake flag explorer</a>
+      <a href="#l-build"><span class="n">2.3</span> Building the tarball</a>
+      <a href="#l-docker"><span class="n">2.4</span> Docker build image</a>
+      <a href="#l-deb"><span class="n">2.5</span> The .deb walkthrough</a>
+      <a href="#l-udev"><span class="n">2.6</span> udev rules &amp; permissions</a>
+      <a href="#l-deps"><span class="n">2.7</span> Runtime dependencies</a>
+    </div>
+  </aside>
+
+  <main id="main">
+
+    <!-- ============================================================ -->
+    <!-- MODULE 1 : PORT SERVING                                      -->
+    <!-- ============================================================ -->
+    <section class="module" id="module-port">
+
+      <div class="module-hero">
+        <span class="hero-eyebrow">Module 1</span>
+        <h2>Port Serving — how <code>localhost:8082</code> works</h2>
+        <p>Run <code>./livecontrol</code> and a web server quietly starts in the background on port
+        <strong>8082</strong>. This module dissects what that address means, exactly which code serves
+        the login page, and how the live microscope video reaches the browser.</p>
+      </div>
+
+      <!-- 1.1 -->
+      <section class="card" id="p-anatomy">
+        <div class="card-head">
+          <span class="card-num">1.1</span>
+          <div>
+            <h3>What <code>localhost:8082</code> actually means</h3>
+            <p class="card-sub">One URL, three parts — click each segment of the address.</p>
+          </div>
+        </div>
+
+        <div class="widget" id="urlDissect"></div>
+
+        <h4 class="mini-h">Who is talking to whom?</h4>
+        <div class="widget" id="machineToggle"></div>
+
+        <div class="gotcha">
+          <strong>⚠ The stale-log gotcha:</strong> the code prints
+          <code>WebRTC server starting on :8080</code> but actually listens on
+          <code>":8082"</code> (<code>internal/app/app.go</code> lines 98–100). The README also says 8080.
+          The <em>string</em> in the log is simply outdated — the port that matters is the argument to
+          <code>Start()</code>.
+        </div>
+      </section>
+
+      <!-- 1.2 -->
+      <section class="card" id="p-chain">
+        <div class="card-head">
+          <span class="card-num">1.2</span>
+          <div>
+            <h3>The three-step serving chain</h3>
+            <p class="card-sub">Three files, three jobs. Click a card to expand the real code.</p>
+          </div>
+        </div>
+
+        <div class="chain-grid">
+          <div class="expandable" id="chain-app">
+            <button class="expand-head">
+              <span class="chain-step">1</span>
+              <span class="chain-title">Start the listener<small>internal/app/app.go</small></span>
+              <span class="chev">▾</span>
+            </button>
+            <div class="expand-body"><div class="expand-inner">
+              <pre><code>// 9. Start server in background.
+go func() {
+    log.Println("WebRTC server starting on :8080")
+    if err := appServer.Start(":8082"); err != nil {
+        log.Printf("WebRTC server error: %v", err)
+    }
+}()</code></pre>
+              <ul class="notes">
+                <li>Runs in a <strong>goroutine</strong> — the Fyne window opens without waiting for the web server.</li>
+                <li><code>":8082"</code> means <em>all network interfaces</em> (0.0.0.0:8082), not just loopback — that is why other machines on the LAN can also reach it.</li>
+                <li>No web framework involved — just Go’s standard library <code>net/http</code>.</li>
+              </ul>
+            </div></div>
+          </div>
+
+          <div class="expandable" id="chain-http">
+            <button class="expand-head">
+              <span class="chain-step">2</span>
+              <span class="chain-title">Register the routes<small>internal/server/httpserver.go</small></span>
+              <span class="chev">▾</span>
+            </button>
+            <div class="expand-body"><div class="expand-inner">
+              <pre><code>func (s *Server) RegisterRoutes() http.Handler {
+    mux := http.NewServeMux()
+
+    // Doctor webpage. Served with no-cache headers so the browser
+    // never pairs a rebuilt server with stale scripts.
+    mux.Handle("/", noCache(http.FileServer(http.FS(web.Files))))
+
+    // WebRTC signaling.
+    mux.HandleFunc("/ws", s.WebSocketHandler)
+
+    return mux
+}
+
+func Start(addr string) error {
+    handler := s.RegisterRoutes()
+    return http.ListenAndServe(addr, handler)
+}</code></pre>
+              <ul class="notes">
+                <li><code>"/"</code> is the catch-all: every plain HTTP request (like the browser’s first <code>GET /</code>) lands on the FileServer.</li>
+                <li><code>/ws</code> is the WebSocket endpoint — signaling, login and remote control all share it.</li>
+                <li><code>noCache</code> sets <code>Cache-Control: no-cache, no-store, must-revalidate</code> so a rebuilt binary never pairs with stale browser JS.</li>
+              </ul>
+            </div></div>
+          </div>
+
+          <div class="expandable" id="chain-embed">
+            <button class="expand-head">
+              <span class="chain-step">3</span>
+              <span class="chain-title">Bake the page into the binary<small>web/embed.go</small></span>
+              <span class="chev">▾</span>
+            </button>
+            <div class="expand-body"><div class="expand-inner">
+              <pre><code>// Package web holds the doctor-facing UI assets. They are embedded
+// into the binary at build time so it runs without a ./web folder
+// beside it.
+package web
+
+import "embed"
+
+// Files serves the UI root: index.html, js/, css/ and images/.
+//
+//go:embed index.html js css images
+var Files embed.FS</code></pre>
+              <ul class="notes">
+                <li><code>go:embed</code> compiles <code>web/index.html</code>, <code>js/</code>, <code>css/</code>, <code>images/</code> <strong>into the executable at build time</strong>.</li>
+                <li><code>http.FS(web.Files)</code> adapts the embedded filesystem so the standard <code>FileServer</code> can read from it.</li>
+                <li>The commented-out <code>http.Dir("./web")</code> line in <code>httpserver.go</code> is the older disk-based approach — embedding removed the need for a <code>web/</code> folder next to the binary.</li>
+              </ul>
+            </div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1.3 -->
+      <section class="card" id="p-flow">
+        <div class="card-head">
+          <span class="card-num">1.3</span>
+          <div>
+            <h3>Request flow simulator</h3>
+            <p class="card-sub">Step through what happens the moment you hit
+            <code>http://localhost:8082</code> — before any login, before any video.</p>
+          </div>
+        </div>
+        <div class="widget" id="requestFlow"></div>
+      </section>
+
+      <!-- 1.4 -->
+      <section class="card" id="p-login">
+        <div class="card-head">
+          <span class="card-num">1.4</span>
+          <div>
+            <h3>Login → live view sequence</h3>
+            <p class="card-sub">One WebSocket (<code>/ws</code>) carries everything: credentials,
+            WebRTC negotiation, control commands. Press “Next message” to replay a doctor session.</p>
+          </div>
+        </div>
+        <div class="widget" id="loginSeq"></div>
+      </section>
+
+      <!-- 1.5 -->
+      <section class="card" id="p-video">
+        <div class="card-head">
+          <span class="card-num">1.5</span>
+          <div>
+            <h3>The video pipeline</h3>
+            <p class="card-sub">The WebSocket only carries <em>signaling</em> — video bytes travel
+            over a separate DTLS/SRTP peer connection. Press play to follow a frame.</p>
+          </div>
+        </div>
+        <div class="widget" id="pipeline"></div>
+      </section>
+
+      <div class="module-foot">
+        <p><strong>Key takeaway:</strong> the login page is <em>static HTML baked into the binary</em>
+        and served by plain <code>net/http</code> from an <code>embed.FS</code> — but the <em>credential
+        check</em> happens later, over the WebSocket, after the page has already loaded. Anyone can
+        load the page; only valid credentials get past the first WS message.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- MODULE 2 : LINUX SETUP                                       -->
+    <!-- ============================================================ -->
+    <section class="module hidden" id="module-linux">
+
+      <div class="module-hero">
+        <span class="hero-eyebrow">Module 2</span>
+        <h2>Linux Setup — miniopencv, Docker &amp; the .deb</h2>
+        <p>How LiveControl is built for Linux: a hand-trimmed OpenCV (4 modules instead of 11),
+        a Docker image that carries Pylon + Go + miniopencv, and a Debian package that bundles
+        every non-system library plus udev rules — so a fresh target PC works out of the box.</p>
+      </div>
+
+      <!-- 2.1 -->
+      <section class="card" id="l-why">
+        <div class="card-head">
+          <span class="card-num">2.1</span>
+          <div>
+            <h3>Why “miniopencv”?</h3>
+            <p class="card-sub">The app used to link 11 OpenCV modules through gocv.
+            Now a hand-written C wrapper (<code>internal/miniopencv/</code>) uses only 4.
+            Flip the switch to compare.</p>
+          </div>
+        </div>
+        <div class="widget" id="compareWidget"></div>
+      </section>
+
+      <!-- 2.2 -->
+      <section class="card" id="l-flags">
+        <div class="card-head">
+          <span class="card-num">2.2</span>
+          <div>
+            <h3>cmake flag explorer</h3>
+            <p class="card-sub">Every flag in the OpenCV <code>cmake ..</code> invocation exists for
+            a reason. Click a card to reveal it.</p>
+          </div>
+        </div>
+        <div class="widget" id="flagGrid"></div>
+      </section>
+
+      <!-- 2.3 -->
+      <section class="card" id="l-build">
+        <div class="card-head">
+          <span class="card-num">2.3</span>
+          <div>
+            <h3>Building the tarball</h3>
+            <p class="card-sub">CI downloads a prebuilt <code>opencv-minimal-*.tar.gz</code> — this
+            is how it is produced and verified before upload.</p>
+          </div>
+        </div>
+
+        <div class="terminal" id="buildTerm">
+          <div class="terminal-bar">
+            <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+            <span class="terminal-title">build machine — ~/opencv</span>
+            <button class="copy-btn" data-copy="#buildTerm pre">Copy</button>
+          </div>
+          <pre><code>git clone --branch 4.6.0 --depth 1 \
+    https://github.com/opencv/opencv.git opencv-4.6.0
+cd opencv-4.6.0 &amp;&amp; mkdir build &amp;&amp; cd build
+
+cmake .. \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=$HOME/miniopencv/install \
+    -DBUILD_LIST=core,imgproc,imgcodecs,videoio \
+    -DBUILD_SHARED_LIBS=ON \
+    -DBUILD_JPEG=ON \
+    -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF \
+    -DWITH_TIFF=OFF -DWITH_WEBP=OFF -DWITH_OPENEXR=OFF \
+    -DWITH_OPENJPEG=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF \
+    -DWITH_V4L=ON
+
+cmake --build . -j$(nproc)     # small VM? use -j4 to dodge the OOM killer
+cmake --install .              # no sudo: prefix is inside $HOME
+
+# package for CI — the tarball must have install/ at top level
+cd ~/miniopencv
+tar -czf opencv-minimal-4.6.0.tar.gz install
+
+# verify layout before uploading
+tar -tzf opencv-minimal-4.6.0.tar.gz | head
+# install/lib/libopencv_core.so.406
+# install/include/opencv4/opencv2/core.hpp
+
+# upload to the release the CI downloads from
+gh release upload pylon-sdk opencv-minimal-4.6.0.tar.gz --clobber</code></pre>
+        </div>
+
+        <div class="gotcha">
+          <strong>SONAME note:</strong> the <code>.406</code> suffix comes from version 4.6.0 — it
+          must match the <code>libopencv_*.so.406</code> entries the linker records (check with
+          <code>readelf -d</code> on the built binary). Upgrade OpenCV → the SONAME changes → the
+          deb must be re-tested, even though no Go code needs editing.
+        </div>
+      </section>
+
+      <!-- 2.4 -->
+      <section class="card" id="l-docker">
+        <div class="card-head">
+          <span class="card-num">2.4</span>
+          <div>
+            <h3>Docker build image</h3>
+            <p class="card-sub"><code>linux-setup/Dockerfile.linux</code> stacks every build
+            dependency into one image. Click a layer to see its command.</p>
+          </div>
+        </div>
+        <div class="widget" id="dockerStack"></div>
+      </section>
+
+      <!-- 2.5 -->
+      <section class="card" id="l-deb">
+        <div class="card-head">
+          <span class="card-num">2.5</span>
+          <div>
+            <h3>The .deb walkthrough</h3>
+            <p class="card-sub"><code>linux-setup/build-linux-deb.sh</code> runs 7 steps inside that
+            image. Step through them and watch the package tree fill up.</p>
+          </div>
+        </div>
+        <div class="widget" id="debWalk"></div>
+      </section>
+
+      <!-- 2.6 -->
+      <section class="card" id="l-udev">
+        <div class="card-head">
+          <span class="card-num">2.6</span>
+          <div>
+            <h3>udev rules &amp; device permissions</h3>
+            <p class="card-sub">Two small rules make the camera and the stage serial port accessible
+            without any group membership. Flip the toggle to see life with / without them.</p>
+          </div>
+        </div>
+        <div class="widget" id="udevWidget"></div>
+      </section>
+
+      <!-- 2.7 -->
+      <section class="card" id="l-deps">
+        <div class="card-head">
+          <span class="card-num">2.7</span>
+          <div>
+            <h3>Runtime dependencies (target machine)</h3>
+            <p class="card-sub">What the app loads at runtime and how each one is satisfied —
+            the target machine never needs OpenCV installed.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Library</th><th>Needed by</th><th>Satisfied by</th></tr></thead>
+            <tbody>
+              <tr><td><code>libavcodec.so.60</code>, <code>libavutil.so.58</code>, <code>libswscale.so.7</code></td><td><code>internal/streaming/h264encoder.go</code></td><td>deb <code>Depends: ffmpeg</code></td></tr>
+              <tr><td><code>libjpeg.so.8</code></td><td>opencv imgcodecs</td><td>deb <code>Depends: libjpeg-turbo8</code></td></tr>
+              <tr><td><code>libopenjp2.so.7</code></td><td>opencv imgcodecs (JPEG 2000)</td><td>deb <code>Depends: libopenjp2-7</code></td></tr>
+              <tr><td><code>libpng16.so.16</code>, zlib</td><td>opencv imgcodecs (PNG)</td><td>present on any desktop (GTK stack); <code>libpng16-16</code> in Depends for strictness</td></tr>
+              <tr><td>V4L2</td><td>opencv videoio (raw API — <code>WITH_LIBV4L=OFF</code>)</td><td>kernel device <code>/dev/video*</code>, no userspace lib</td></tr>
+              <tr><td>Pylon runtime</td><td>Basler cameras</td><td>bundled into <code>/opt/livecontrol/lib</code> by the deb build</td></tr>
+              <tr><td>GL / X11 / stdc++</td><td>Fyne GUI</td><td>deb <code>Depends</code> entries</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="module-foot">
+          <p><strong>Why it works anywhere:</strong> the build script walks the binary’s full
+          <code>ldd</code> closure and bundles everything that is not a system library into
+          <code>/opt/livecontrol/lib</code> (found via <code>$ORIGIN/../lib</code> RUNPATH) — the OpenCV
+          and Pylon <code>.so</code> files travel <em>inside</em> the package.</p>
+        </div>
+      </section>
+
+    </section>
+
+  </main>
+</div>
+
+<footer class="site-footer">
+  <p>Built from the source of the <a href="https://github.com/rutvikingle23/live-control" target="_blank" rel="noopener">live-control</a> project ·
+  Hosted on <a href="https://github.com/priyanshuvarma1/live-control-learnings" target="_blank" rel="noopener">priyanshuvarma1/live-control-learnings</a></p>
+</footer>
+
+<script src="js/app.js"></script>
+<script src="js/port.js"></script>
+<script src="js/linux.js"></script>
+</body>
+</html>
