@@ -23,15 +23,24 @@ microscope app — built as a single dependency-free static site
 - The **udev rules** that grant camera + stage-serial access (with/without toggle)
 - Runtime dependency table for the target machine
 
+### 📷 Module 3 · Camera → Live View — the full frame journey
+- A **clickable flowchart** of the whole pipeline at a glance (acquisition → processing → transport → playback, with the one-camera/two-consumers split)
+- An **11-step walkthrough**: camera detection (CilikaCam / Basler / emulator), open & configure, stream grabber with 5 buffers, RetrieveFrame (copy → BGR8→RGBA → requeue), shared preview+stream, frame pacing, swscale YUV420P, libx264 encoding, WriteSample packaging, RTP/SRTP transport, browser playback
+- Every step answers **"why is this step here — why can't you just pass the previous step's output along?"**
+- **Plain-words analogies** (2–3 lines) for each step, repeatable to anyone
+- **~35 clickable technical terms** (cgo, Pylon, stride, GOP, RTP, SRTP, jitter buffer…) with pop-up explanations, plus a searchable glossary
+- An interactive **bandwidth reality-check calculator** — why encoding is non-negotiable (raw ~2 Gbps vs 2 Mbps encoded)
+
 ## Structure
 
 ```
-├── index.html      # both modules (sections + widget containers)
+├── index.html      # all three modules (sections + widget containers)
 ├── css/style.css   # dark "lab console" theme
 └── js/
     ├── app.js      # shell: tabs, sidebar, mini syntax highlighter
     ├── port.js     # Module 1 widgets
-    └── linux.js    # Module 2 widgets
+    ├── linux.js    # Module 2 widgets
+    └── camera.js   # Module 3 widgets + glossary/tooltip system
 ```
 
 ## Running locally
@@ -46,6 +55,6 @@ python3 -m http.server 8000
 ## Editing
 
 All widget content (flow steps, chat messages, pipeline stages, cmake flags,
-docker layers, deb steps, udev devices) lives as plain JS data arrays at the
-top of each widget in `js/port.js` and `js/linux.js` — edit the data, reload,
-done.
+docker layers, deb steps, udev devices, the 11 camera steps, glossary entries)
+lives as plain JS data arrays at the top of each widget in `js/port.js`,
+`js/linux.js` and `js/camera.js` — edit the data, reload, done.

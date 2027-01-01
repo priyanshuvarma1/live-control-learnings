@@ -21,6 +21,7 @@
   <nav class="module-tabs" role="tablist">
     <button class="tab-btn active" data-module="port" role="tab">🌐 Module 1 · Port Serving</button>
     <button class="tab-btn" data-module="linux" role="tab">🐧 Module 2 · Linux Setup</button>
+    <button class="tab-btn" data-module="camera" role="tab">📷 Module 3 · Camera → Live View</button>
   </nav>
   <a class="gh-link" href="https://github.com/priyanshuvarma1/live-control-learnings" target="_blank" rel="noopener">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.66.41.36.78 1.06.78 2.14v3.17c0 .3.21.67.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
@@ -48,6 +49,13 @@
       <a href="#l-deb"><span class="n">2.5</span> The .deb walkthrough</a>
       <a href="#l-udev"><span class="n">2.6</span> udev rules &amp; permissions</a>
       <a href="#l-deps"><span class="n">2.7</span> Runtime dependencies</a>
+    </div>
+    <div class="sidebar-group" data-for="camera">
+      <h3>Module 3 · Camera → Live View</h3>
+      <a href="#c-glance"><span class="n">3.1</span> The journey at a glance</a>
+      <a href="#c-steps"><span class="n">3.2</span> Step-by-step walkthrough</a>
+      <a href="#c-bw"><span class="n">3.3</span> Bandwidth reality check</a>
+      <a href="#c-gloss"><span class="n">3.4</span> Glossary</a>
     </div>
   </aside>
 
@@ -397,6 +405,80 @@ gh release upload pylon-sdk opencv-minimal-4.6.0.tar.gz --clobber</code></pre>
         </div>
       </section>
 
+    <!-- ============================================================ -->
+    <!-- MODULE 3 : CAMERA → LIVE VIEW                                -->
+    <!-- ============================================================ -->
+    <section class="module hidden" id="module-camera">
+
+      <div class="module-hero">
+        <span class="hero-eyebrow">Module 3</span>
+        <h2>Camera → Live View — the full frame journey</h2>
+        <p>From photons hitting the sensor to pixels glowing on the doctor's screen: eleven steps,
+        four stages, four libraries. Every step below explains <strong>what happens</strong>,
+        <strong>why it exists</strong> (and what breaks if you tried to pass data straight through),
+        which <strong>libraries</strong> do the work — plus a <strong>plain-words analogy</strong> you
+        can repeat to anyone. Technical names are
+        <span style="border-bottom:1px dashed var(--teal);color:var(--teal)">underlined</span> —
+        click any of them for a pop-up explanation.</p>
+      </div>
+
+      <!-- 3.1 -->
+      <section class="card" id="c-glance">
+        <div class="card-head">
+          <span class="card-num">3.1</span>
+          <div>
+            <h3>The journey at a glance</h3>
+            <p class="card-sub">One diagram, the whole pipeline — acquisition, processing, transport
+            and playback, with the split where one camera feed becomes two consumers.</p>
+          </div>
+        </div>
+        <div class="widget" id="flowChart"></div>
+      </section>
+
+      <!-- 3.2 -->
+      <section class="card" id="c-steps">
+        <div class="card-head">
+          <span class="card-num">3.2</span>
+          <div>
+            <h3>Step-by-step walkthrough</h3>
+            <p class="card-sub">Each step: what happens, the real code, why the step exists (why you
+            can't just forward the previous step's output), the libraries involved, and a
+            plain-words analogy. Click a card to open it.</p>
+          </div>
+        </div>
+        <div id="camSteps"></div>
+      </section>
+
+      <!-- 3.3 -->
+      <section class="card" id="c-bw">
+        <div class="card-head">
+          <span class="card-num">3.3</span>
+          <div>
+            <h3>Why encoding is non-negotiable</h3>
+            <p class="card-sub">Steps 7 and 8 exist because of one brutal fact. Play with the numbers
+            and see it for yourself.</p>
+          </div>
+        </div>
+        <div class="widget" id="bwCalc"></div>
+      </section>
+
+      <!-- 3.4 -->
+      <section class="card" id="c-gloss">
+        <div class="card-head">
+          <span class="card-num">3.4</span>
+          <div>
+            <h3>Glossary — every technical name</h3>
+            <p class="card-sub">All the terms from the walkthrough, in one place. Start typing to
+            filter.</p>
+          </div>
+        </div>
+        <div class="gloss-search">
+          <input type="text" id="glossFilter" class="gloss-filter" placeholder="Filter terms… e.g. RTP, keyframe, buffer" autocomplete="off">
+          <span class="gloss-count"></span>
+        </div>
+        <div class="gloss-grid" id="glossGrid"></div>
+      </section>
+
     </section>
 
   </main>
@@ -410,5 +492,6 @@ gh release upload pylon-sdk opencv-minimal-4.6.0.tar.gz --clobber</code></pre>
 <script src="js/app.js"></script>
 <script src="js/port.js"></script>
 <script src="js/linux.js"></script>
+<script src="js/camera.js"></script>
 </body>
 </html>

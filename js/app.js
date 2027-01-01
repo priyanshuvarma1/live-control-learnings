@@ -78,7 +78,7 @@
 
   /* ---------- module tabs ---------- */
 
-  var MODULES = ["port", "linux"];
+  var MODULES = ["port", "linux", "camera"];
 
   function switchModule(name) {
     if (MODULES.indexOf(name) === -1) name = "port";
