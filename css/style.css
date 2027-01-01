@@ -906,6 +906,12 @@ tbody tr:hover { background: var(--panel2); }
 }
 .step-card.open { border-color: rgba(45, 212, 191, .45); }
 
+/* step-cards reuse the .expand-body / .expand-inner mechanics but not the
+   .expandable class — they need their own open-state rules, otherwise the
+   body stays at grid-template-rows: 0fr and content is invisible. */
+.step-card.open .expand-body { grid-template-rows: 1fr; }
+.step-card.open .expand-inner { padding: 0 16px 16px; }
+
 .step-card .chain-step {
   background: linear-gradient(135deg, var(--blue), #1d9ad8);
 }
